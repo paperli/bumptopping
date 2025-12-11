@@ -92,13 +92,13 @@ interface FileData {
 }
 
 const MOCK_FILES: FileData[] = [
-  { id: '1', name: 'vacation.jpg', type: 'image', color: '#FF6B6B', scale: [1, 1, 0.1] },
-  { id: '2', name: 'report.docx', type: 'text', color: '#4ECDC4', scale: [0.8, 1, 0.2] },
-  { id: '3', name: 'project_alpha.obj', type: 'model', color: '#FFE66D', scale: [0.8, 0.8, 0.8] },
-  { id: '4', name: 'meeting_notes.txt', type: 'text', color: '#F7FFF7', scale: [0.8, 1, 0.1] },
-  { id: '5', name: 'demo_reel.mp4', type: 'video', color: '#1A535C', scale: [1.5, 1, 0.1] },
-  { id: '6', name: 'song_idea.mp3', type: 'audio', color: '#FF9F1C', scale: [0.5, 0.5, 0.5] },
-  { id: '7', name: 'sculpture_v2.glb', type: 'model', color: '#C2F9BB', scale: [0.7, 0.7, 0.7] },
+  { id: '1', name: 'vacation.jpg', type: 'image', color: '#FF6B6B', scale: [0.2, 0.2, 0.02] },
+  { id: '2', name: 'report.docx', type: 'text', color: '#4ECDC4', scale: [0.15, 0.2, 0.04] },
+  { id: '3', name: 'project_alpha.obj', type: 'model', color: '#FFE66D', scale: [0.2, 0.2, 0.2] },
+  { id: '4', name: 'meeting_notes.txt', type: 'text', color: '#F7FFF7', scale: [0.15, 0.2, 0.02] },
+  { id: '5', name: 'demo_reel.mp4', type: 'video', color: '#1A535C', scale: [0.4, 0.3, 0.02] },
+  { id: '6', name: 'song_idea.mp3', type: 'audio', color: '#FF9F1C', scale: [0.1, 0.1, 0.1] },
+  { id: '7', name: 'sculpture_v2.glb', type: 'model', color: '#C2F9BB', scale: [0.18, 0.18, 0.18] },
 ];
 
 // --- Utilities ---
@@ -127,7 +127,7 @@ function useGeneratedTexture(text: string, color: string) {
 
 // --- Components ---
 
-const DesktopBoundaries = ({ width = 1.5, depth = 1.0 }) => {
+const DesktopBoundaries = ({ width = 2.0, depth = 1.5 }) => {
   usePlane(() => ({ position: [0, 0, -depth / 2], rotation: [0, 0, 0] }));
   usePlane(() => ({ position: [0, 0, depth / 2], rotation: [0, Math.PI, 0] }));
   usePlane(() => ({ position: [-width / 2, 0, 0], rotation: [0, Math.PI / 2, 0] }));
@@ -232,13 +232,13 @@ const ARFileObject: React.FC<{ file: FileData; position: [number, number, number
            </mesh>
         )}
         <FileObjectVisuals file={file} meshRef={meshRef} />
-        <group position={[0, file.scale[1] / 2 + 0.2, 0]}>
+        <group position={[0, file.scale[1] / 2 + 0.05, 0]}>
           <Text
-            fontSize={0.1}
+            fontSize={0.025}
             color="white"
             anchorX="center"
             anchorY="middle"
-            outlineWidth={0.01}
+            outlineWidth={0.002}
             outlineColor="#000000"
           >
             {file.name}
@@ -261,8 +261,14 @@ const DesktopFileObject: React.FC<{ file: FileData; position: [number, number, n
 
   const [hovered, setHover] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
+  const [isSelected, setIsSelected] = useState(false);
   const meshRef = useRef<THREE.Group>(null);
-  const { raycaster, camera, gl } = useThree();
+  const { raycaster, camera, gl, pointer } = useThree();
+  const dragContext = React.useContext(DragContext);
+  const dragPlane = useRef<THREE.Plane>(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0));
+  const dragOffset = useRef<THREE.Vector3>(new THREE.Vector3());
+  const previousPointer = useRef<THREE.Vector2>(new THREE.Vector2());
+  const [modifierKeys, setModifierKeys] = useState({ shift: false, alt: false });
 
   useFrame((state, delta) => {
     // Model Animation
@@ -271,35 +277,211 @@ const DesktopFileObject: React.FC<{ file: FileData; position: [number, number, n
       meshRef.current.rotation.x += delta * 0.2;
     }
 
-    // Desktop drag logic (simplified - just for visual feedback)
+    // Drag logic: Move file along a plane based on mouse/touch movement
     if (isDragging && ref.current) {
-      // Could implement mouse drag here if needed
+      const currentPos = new THREE.Vector3();
+      ref.current.getWorldPosition(currentPos);
+
+      // Create ray from camera through pointer
+      raycaster.setFromCamera(pointer, camera);
+      
+      // Intersect with drag plane
+      const intersection = new THREE.Vector3();
+      raycaster.ray.intersectPlane(dragPlane.current, intersection);
+      
+      if (intersection) {
+        // Apply offset to maintain relative position
+        const targetPos = intersection.add(dragOffset.current);
+        const direction = targetPos.sub(currentPos);
+        const distance = direction.length();
+        
+        if (distance > 0.01) {
+          // Smooth movement towards target
+          const targetVel = direction.normalize().multiplyScalar(distance * 15);
+          api.velocity.set(targetVel.x, targetVel.y, targetVel.z);
+        }
+      }
     }
   });
 
-  const handlePointerOver = () => {
+  const handlePointerOver = (e: any) => {
+    e.stopPropagation();
     setHover(true);
+    gl.domElement.style.cursor = 'pointer';
   };
 
-  const handlePointerOut = () => {
+  const handlePointerOut = (e: any) => {
+    e.stopPropagation();
     setHover(false);
+    if (!isDragging) {
+      gl.domElement.style.cursor = 'default';
+    }
   };
 
   const handlePointerDown = (e: any) => {
+    // Check modifier keys
+    const shiftPressed = e.shiftKey || modifierKeys.shift;
+    const altPressed = e.altKey || modifierKeys.alt;
+    
+    // If Shift is held, let camera controls handle it (don't drag file)
+    if (shiftPressed) {
+      return; // Let the event bubble up to OrbitControls
+    }
+    
     e.stopPropagation();
-    setIsDragging(true);
-    api.wakeUp();
-    // Apply a small impulse for visual feedback
-    api.velocity.set(
-      (Math.random() - 0.5) * 2,
-      Math.random() * 2,
-      (Math.random() - 0.5) * 2
-    );
+    
+    // Left click or touch to drag
+    if (e.button === 0 || e.button === undefined) {
+      setIsDragging(true);
+      setIsSelected(true);
+      dragContext.setIsDragging(true);
+      api.wakeUp();
+      
+      // Calculate drag plane and offset
+      const currentPos = new THREE.Vector3();
+      ref.current!.getWorldPosition(currentPos);
+      
+      // Set drag plane to be parallel to camera view, at file's Y position
+      dragPlane.current.setFromNormalAndCoplanarPoint(
+        new THREE.Vector3(0, 1, 0),
+        currentPos
+      );
+      
+      // Calculate offset from intersection point
+      raycaster.setFromCamera(pointer, camera);
+      const intersection = new THREE.Vector3();
+      raycaster.ray.intersectPlane(dragPlane.current, intersection);
+      if (intersection) {
+        dragOffset.current.copy(currentPos).sub(intersection);
+      }
+      
+      previousPointer.current.set(pointer.x, pointer.y);
+    }
+    
+    // Right click to throw
+    if (e.button === 2) {
+      api.wakeUp();
+      const throwForce = 5;
+      api.velocity.set(
+        (Math.random() - 0.5) * throwForce,
+        Math.random() * throwForce + 2,
+        (Math.random() - 0.5) * throwForce
+      );
+    }
   };
 
-  const handlePointerUp = () => {
-    setIsDragging(false);
+  const handlePointerUp = (e: any) => {
+    e.stopPropagation();
+    if (isDragging) {
+      setIsDragging(false);
+      dragContext.setIsDragging(false);
+      gl.domElement.style.cursor = 'default';
+      
+      // Apply velocity based on drag speed for throwing effect
+      const dragSpeed = Math.sqrt(
+        Math.pow(pointer.x - previousPointer.current.x, 2) +
+        Math.pow(pointer.y - previousPointer.current.y, 2)
+      );
+      
+      if (dragSpeed > 0.01) {
+        const throwForce = dragSpeed * 3;
+        // Apply throw velocity based on drag direction
+        const throwDirection = new THREE.Vector3(
+          pointer.x - previousPointer.current.x,
+          0.5, // Always throw up a bit
+          pointer.y - previousPointer.current.y
+        ).normalize();
+        api.velocity.set(
+          throwDirection.x * throwForce,
+          throwDirection.y * throwForce + 1,
+          throwDirection.z * throwForce
+        ) as any;
+      }
+    }
   };
+
+  const handlePointerMove = (e: any) => {
+    // Update modifier keys on move
+    setModifierKeys({
+      shift: e.shiftKey || false,
+      alt: e.altKey || false
+    });
+    
+    if (isDragging) {
+      previousPointer.current.set(pointer.x, pointer.y);
+    }
+  };
+
+  // Track modifier keys globally
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      setModifierKeys({
+        shift: e.shiftKey,
+        alt: e.altKey
+      });
+    };
+
+    const handleKeyUp = (e: KeyboardEvent) => {
+      setModifierKeys({
+        shift: e.shiftKey,
+        alt: e.altKey
+      });
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('keyup', handleKeyUp);
+    window.addEventListener('mousedown', handleKeyDown);
+    window.addEventListener('mouseup', handleKeyUp);
+
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keyup', handleKeyUp);
+      window.removeEventListener('mousedown', handleKeyDown);
+      window.removeEventListener('mouseup', handleKeyUp);
+    };
+  }, []);
+
+  // Keyboard shortcuts
+  useEffect(() => {
+    if (!isSelected) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.target !== gl.domElement) return;
+
+      const force = 3;
+      switch (e.key.toLowerCase()) {
+        case 'arrowup':
+        case 'w':
+          api.velocity.set(0, force, 0);
+          break;
+        case 'arrowdown':
+        case 's':
+          api.velocity.set(0, -force, 0);
+          break;
+        case 'arrowleft':
+        case 'a':
+          api.velocity.set(-force, 0, 0);
+          break;
+        case 'arrowright':
+        case 'd':
+          api.velocity.set(force, 0, 0);
+          break;
+        case ' ':
+          // Spacebar to throw up
+          api.velocity.set(0, force * 2, 0);
+          break;
+        case 'delete':
+        case 'backspace':
+          // Delete to reset position
+          api.position.set(position[0], position[1], position[2]);
+          api.velocity.set(0, 0, 0);
+          break;
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isSelected, api, position, gl.domElement]);
 
   return (
     <group 
@@ -308,25 +490,44 @@ const DesktopFileObject: React.FC<{ file: FileData; position: [number, number, n
       onPointerOut={handlePointerOut}
       onPointerDown={handlePointerDown}
       onPointerUp={handlePointerUp}
+      onPointerMove={handlePointerMove}
     >
-      {hovered && (
+      {(hovered || isSelected) && (
          <mesh>
            <boxGeometry args={[file.scale[0] + 0.05, file.scale[1] + 0.05, file.scale[2] + 0.05]} />
-           <meshBasicMaterial color="white" wireframe />
+           <meshBasicMaterial 
+             color={isSelected ? '#ffff00' : 'white'} 
+             wireframe 
+             opacity={isSelected ? 0.8 : 0.5}
+             transparent
+           />
          </mesh>
       )}
       <FileObjectVisuals file={file} meshRef={meshRef} />
-      <group position={[0, file.scale[1] / 2 + 0.2, 0]}>
+      <group position={[0, file.scale[1] / 2 + 0.05, 0]}>
         <Text
-          fontSize={0.1}
-          color="white"
+          fontSize={0.025}
+          color={isSelected ? '#ffff00' : 'white'}
           anchorX="center"
           anchorY="middle"
-          outlineWidth={0.01}
+          outlineWidth={0.002}
           outlineColor="#000000"
         >
           {file.name}
         </Text>
+        {isSelected && (
+          <Text
+            position={[0, -0.04, 0]}
+            fontSize={0.015}
+            color="#ffff00"
+            anchorX="center"
+            anchorY="middle"
+            outlineWidth={0.001}
+            outlineColor="#000000"
+          >
+            Selected (WASD/Arrows to move, Space to throw up)
+          </Text>
+        )}
       </group>
     </group>
   );
@@ -351,59 +552,165 @@ const VirtualDesktop = ({ position }: { position: THREE.Vector3 }) => {
     <group position={position}>
       <DesktopBoundaries />
       <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-        <planeGeometry args={[1.5, 1.0]} />
-        <meshStandardMaterial 
-          color="#aaddff" 
-          transparent 
-          opacity={0.3} 
-          metalness={0.5} 
+        <planeGeometry args={[2.0, 1.5]} />
+        <meshStandardMaterial
+          color="#aaddff"
+          transparent
+          opacity={0.3}
+          metalness={0.5}
           roughness={0.1}
         />
       </mesh>
-      <gridHelper args={[1.5, 15, 0xffffff, 0xffffff]} position={[0, 0.001, 0]} />
+      <gridHelper args={[2.0, 20, 0xffffff, 0xffffff]} position={[0, 0.001, 0]} />
     </group>
   );
 };
 
+// Context to share drag state between components
+const DragContext = React.createContext<{
+  isDragging: boolean;
+  setIsDragging: (dragging: boolean) => void;
+}>({ isDragging: false, setIsDragging: () => {} });
+
 // Desktop Scene (non-AR mode)
 const DesktopScene = () => {
   const deskPosition = useMemo(() => new THREE.Vector3(0, 0, 0), []);
+  const controlsRef = useRef<any>(null);
+  const { gl } = useThree();
+  const [isTouchDevice, setIsTouchDevice] = useState(false);
+  const [isDraggingFile, setIsDraggingFile] = useState(false);
+  const [modifierKeys, setModifierKeys] = useState({ shift: false, alt: false, ctrl: false });
 
   useEffect(() => {
     console.log('Desktop mode: Desktop placed at origin');
+    // Detect touch device
+    setIsTouchDevice('ontouchstart' in window || navigator.maxTouchPoints > 0);
+
+    // Track modifier keys
+    const handleKeyDown = (e: KeyboardEvent) => {
+      setModifierKeys({
+        shift: e.shiftKey,
+        alt: e.altKey,
+        ctrl: e.ctrlKey || e.metaKey
+      });
+    };
+
+    const handleKeyUp = (e: KeyboardEvent) => {
+      setModifierKeys({
+        shift: e.shiftKey,
+        alt: e.altKey,
+        ctrl: e.ctrlKey || e.metaKey
+      });
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('keyup', handleKeyUp);
+    window.addEventListener('mousedown', handleKeyDown);
+    window.addEventListener('mouseup', handleKeyUp);
+
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keyup', handleKeyUp);
+      window.removeEventListener('mousedown', handleKeyDown);
+      window.removeEventListener('mouseup', handleKeyUp);
+    };
   }, []);
+
+  // Disable camera controls when dragging files (unless Shift is held)
+  useEffect(() => {
+    if (controlsRef.current) {
+      const controls = controlsRef.current;
+      if (isDraggingFile && !modifierKeys.shift) {
+        controls.enabled = false;
+      } else {
+        controls.enabled = true;
+      }
+    }
+  }, [isDraggingFile, modifierKeys.shift]);
+
+  // Touch gesture handling for pinch-to-zoom
+  useEffect(() => {
+    if (!isTouchDevice || !controlsRef.current) return;
+
+    let initialDistance = 0;
+    let initialZoom = 0;
+
+    const handleTouchStart = (e: TouchEvent) => {
+      if (e.touches.length === 2) {
+        e.preventDefault();
+        const touch1 = e.touches[0];
+        const touch2 = e.touches[1];
+        initialDistance = Math.hypot(
+          touch2.clientX - touch1.clientX,
+          touch2.clientY - touch1.clientY
+        );
+        initialZoom = controlsRef.current?.getDistance() || 5;
+      }
+    };
+
+    const handleTouchMove = (e: TouchEvent) => {
+      if (e.touches.length === 2 && controlsRef.current) {
+        e.preventDefault();
+        const touch1 = e.touches[0];
+        const touch2 = e.touches[1];
+        const currentDistance = Math.hypot(
+          touch2.clientX - touch1.clientX,
+          touch2.clientY - touch1.clientY
+        );
+        
+        const scale = currentDistance / initialDistance;
+        const newZoom = initialZoom / scale;
+        controlsRef.current.setDistance(Math.max(1, Math.min(10, newZoom)));
+      }
+    };
+
+    const canvas = gl.domElement;
+    canvas.addEventListener('touchstart', handleTouchStart, { passive: false });
+    canvas.addEventListener('touchmove', handleTouchMove, { passive: false });
+
+    return () => {
+      canvas.removeEventListener('touchstart', handleTouchStart);
+      canvas.removeEventListener('touchmove', handleTouchMove);
+    };
+  }, [isTouchDevice, gl]);
 
   return (
     <>
       <ambientLight intensity={0.5} />
       <directionalLight position={[2, 4, 2]} intensity={1} castShadow />
       
-      {/* Camera Controls for Desktop */}
+      {/* Camera Controls for Desktop - Enhanced for touch */}
       <OrbitControls
+        ref={controlsRef}
         enablePan={true}
         enableZoom={true}
         enableRotate={true}
         minDistance={1}
         maxDistance={10}
         target={[0, 0, 0]}
+        // Smooth controls
+        dampingFactor={0.05}
+        enableDamping={true}
       />
 
       {/* Desktop and Files */}
-      <Physics gravity={[0, -9.8, 0]}>
-        <VirtualDesktop position={deskPosition} />
-        {MOCK_FILES.map((file, i) => (
-          <FileObject 
-            key={file.id} 
-            file={file} 
-            isDesktop={true}
-            position={[
-              deskPosition.x + (Math.random() - 0.5) * 0.5, 
-              deskPosition.y + 0.3 + (i * 0.1),
-              deskPosition.z + (Math.random() - 0.5) * 0.3
-            ] as [number, number, number]} 
-          />
-        ))}
-      </Physics>
+      <DragContext.Provider value={{ isDragging: isDraggingFile, setIsDragging: setIsDraggingFile }}>
+        <Physics gravity={[0, -9.8, 0]}>
+          <VirtualDesktop position={deskPosition} />
+          {MOCK_FILES.map((file, i) => (
+            <FileObject
+              key={file.id}
+              file={file}
+              isDesktop={true}
+              position={[
+                deskPosition.x + (Math.random() - 0.5) * 1.2,
+                deskPosition.y + 0.3 + (i * 0.05),
+                deskPosition.z + (Math.random() - 0.5) * 0.8
+              ] as [number, number, number]}
+            />
+          ))}
+        </Physics>
+      </DragContext.Provider>
     </>
   );
 };
@@ -491,14 +798,14 @@ const ARScene = () => {
         <Physics gravity={[0, -9.8, 0]}>
           <VirtualDesktop position={deskPosition} />
           {MOCK_FILES.map((file, i) => (
-            <FileObject 
-              key={file.id} 
-              file={file} 
+            <FileObject
+              key={file.id}
+              file={file}
               position={[
-                deskPosition.x + (Math.random() - 0.5) * 0.5, 
-                deskPosition.y + 0.3 + (i * 0.1),
-                deskPosition.z + (Math.random() - 0.5) * 0.3
-              ] as [number, number, number]} 
+                deskPosition.x + (Math.random() - 0.5) * 1.2,
+                deskPosition.y + 0.3 + (i * 0.05),
+                deskPosition.z + (Math.random() - 0.5) * 0.8
+              ] as [number, number, number]}
             />
           ))}
         </Physics>
@@ -680,9 +987,9 @@ const App = () => {
             setCanvasError('WebGL context lost - try reloading the page');
           });
         }}
-        onError={(error) => {
+        onError={(error: any) => {
           console.error('Canvas error:', error);
-          setCanvasError(`Canvas error: ${error.message || 'Unknown error'}`);
+          setCanvasError(`Canvas error: ${error?.message || String(error) || 'Unknown error'}`);
         }}
         gl={{ 
           antialias: true,
@@ -881,9 +1188,11 @@ const App = () => {
         {desktopMode && (
           <>
             <p style={{ fontSize: '12px', margin: '5px 0' }}>🖱️ Mouse Controls:</p>
-            <p style={{ fontSize: '11px', margin: '2px 0' }}>• Left Click + Drag: Rotate camera</p>
-            <p style={{ fontSize: '11px', margin: '2px 0' }}>• Right Click + Drag: Pan</p>
+            <p style={{ fontSize: '11px', margin: '2px 0' }}>• Click + Drag File: Move file</p>
+            <p style={{ fontSize: '11px', margin: '2px 0' }}>• Shift + Drag: Rotate camera</p>
+            <p style={{ fontSize: '11px', margin: '2px 0' }}>• Right Click + Drag: Pan camera</p>
             <p style={{ fontSize: '11px', margin: '2px 0' }}>• Scroll: Zoom in/out</p>
+            <p style={{ fontSize: '11px', margin: '2px 0' }}>• Click empty space: Rotate camera</p>
           </>
         )}
         </div>
