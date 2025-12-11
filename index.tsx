@@ -370,19 +370,21 @@ const DesktopFileObject: React.FC<{ file: FileData; position: [number, number, n
     }
   };
 
-  const handlePointerUp = (e: any) => {
-    e.stopPropagation();
+  const handlePointerUp = React.useCallback((e?: any) => {
+    if (e) {
+      e.stopPropagation();
+    }
     if (isDragging) {
       setIsDragging(false);
       dragContext.setIsDragging(false);
       gl.domElement.style.cursor = 'default';
-      
+
       // Apply velocity based on drag speed for throwing effect
       const dragSpeed = Math.sqrt(
         Math.pow(pointer.x - previousPointer.current.x, 2) +
         Math.pow(pointer.y - previousPointer.current.y, 2)
       );
-      
+
       if (dragSpeed > 0.01) {
         const throwForce = dragSpeed * 3;
         // Apply throw velocity based on drag direction
@@ -398,7 +400,7 @@ const DesktopFileObject: React.FC<{ file: FileData; position: [number, number, n
         ) as any;
       }
     }
-  };
+  }, [isDragging, dragContext, gl.domElement, pointer, api]);
 
   const handlePointerMove = (e: any) => {
     // Update modifier keys on move
@@ -440,6 +442,23 @@ const DesktopFileObject: React.FC<{ file: FileData; position: [number, number, n
       window.removeEventListener('mouseup', handleKeyUp);
     };
   }, []);
+
+  // Global pointer up listener for drag release (fixes release when cursor leaves object)
+  useEffect(() => {
+    if (!isDragging) return;
+
+    const handleGlobalPointerUp = (e: PointerEvent) => {
+      handlePointerUp();
+    };
+
+    window.addEventListener('pointerup', handleGlobalPointerUp);
+    window.addEventListener('touchend', handleGlobalPointerUp);
+
+    return () => {
+      window.removeEventListener('pointerup', handleGlobalPointerUp);
+      window.removeEventListener('touchend', handleGlobalPointerUp);
+    };
+  }, [isDragging, handlePointerUp]);
 
   // Keyboard shortcuts
   useEffect(() => {
