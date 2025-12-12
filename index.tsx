@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { XR, ARButton, useXR, useHitTest } from '@react-three/xr';
 import { Physics } from '@react-three/cannon';
-import { OrbitControls } from '@react-three/drei';
+import { OrbitControls, Html } from '@react-three/drei';
 import * as THREE from 'three';
 
 // Import extracted modules
@@ -222,15 +222,19 @@ const ARScene = () => {
             <ringGeometry args={[0.05, 0.08, 32]} />
             <meshBasicMaterial color="white" />
           </mesh>
-          <Text 
-            position={[0, 0.15, 0]} 
-            fontSize={0.05} 
-            color="white" 
-            anchorX="center"
-            outlineWidth={0.005}
-          >
-            Tap to Place Desktop
-          </Text>
+          <Html position={[0, 0.15, 0]} center>
+            <div style={{
+              color: 'white',
+              fontSize: '16px',
+              fontFamily: 'monospace',
+              textShadow: '0 0 4px #000, 0 0 2px #000',
+              whiteSpace: 'nowrap',
+              pointerEvents: 'none',
+              userSelect: 'none'
+            }}>
+              Tap to Place Desktop
+            </div>
+          </Html>
         </group>
       )}
 
@@ -356,14 +360,21 @@ const App = () => {
         console.log('WebXR AR support:', supported);
         setWebXRSupported(supported);
         setDebugData((prev: any) => ({ ...prev, webXRARSupported: supported }));
-        if (!supported && ios) {
-          setError('WebXR AR is not supported on iPhone/iPad Safari. Only Vision Pro Safari supports WebXR. Use an Android device for full WebXR support.');
+        if (!supported) {
+          // Enable desktop mode if AR is not supported
+          setDesktopMode(true);
+          if (ios) {
+            setError('WebXR AR is not supported on iPhone/iPad Safari. Only Vision Pro Safari supports WebXR. Desktop mode enabled.');
+          } else {
+            console.log('WebXR AR not supported - enabling desktop mode');
+          }
         }
       }).catch((err) => {
         console.error('WebXR check failed:', err);
         setWebXRSupported(false);
+        setDesktopMode(true);
         setDebugData((prev: any) => ({ ...prev, webXRARSupported: false, webXRError: err.message }));
-        setError('WebXR check failed. Make sure you\'re using HTTPS or localhost.');
+        setError('WebXR check failed. Desktop mode enabled.');
       });
     } else {
       console.warn('WebXR not available in this browser - enabling desktop mode');

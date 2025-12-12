@@ -1,5 +1,5 @@
 import React from 'react';
-import { Text, TorusKnot, Icosahedron, Box, RoundedBox } from '@react-three/drei';
+import { Html, TorusKnot, Icosahedron, Box, RoundedBox } from '@react-three/drei';
 import * as THREE from 'three';
 import type { FileData } from '../types';
 import { useGeneratedTexture } from '../hooks/useGeneratedTexture';
@@ -33,9 +33,17 @@ export const FileObjectVisuals: React.FC<FileObjectVisualsProps> = ({ file, mesh
             <planeGeometry args={[file.scale[0] * 0.9, file.scale[1] * 0.9]} />
             <meshBasicMaterial color="black" />
           </mesh>
-          <Text position={[0, 0, file.scale[2] / 2 + 0.01]} fontSize={0.2} color="white">
-            ▶ PLAY
-          </Text>
+          <Html position={[0, 0, file.scale[2] / 2 + 0.01]} center transform occlude={false} zIndexRange={[0, 0]} pointerEvents="none" scale={0.05}>
+            <div style={{
+              color: 'white',
+              fontSize: '16px',
+              fontFamily: 'monospace',
+              pointerEvents: 'none',
+              userSelect: 'none'
+            }}>
+              ▶ PLAY
+            </div>
+          </Html>
         </RoundedBox>
       ) : (
         <Box args={[file.scale[0], file.scale[1], file.scale[2]]} castShadow>

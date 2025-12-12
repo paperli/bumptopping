@@ -7,7 +7,7 @@ export const isIOS = (): boolean => {
 
 export const isXRViewer = (): boolean => {
   const ua = navigator.userAgent.toLowerCase();
-  return ua.includes('webxr') || ua.includes('xrviewer') || ua.includes('mozilla');
+  return ua.includes('webxr') || ua.includes('xrviewer');
 };
 
 export const checkWebXRSupport = (): boolean => {
