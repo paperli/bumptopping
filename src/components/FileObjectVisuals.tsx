@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React from 'react';
 import { Text, TorusKnot, Icosahedron, Box, RoundedBox } from '@react-three/drei';
 import * as THREE from 'three';
 import type { FileData } from '../types';
@@ -6,7 +6,7 @@ import { useGeneratedTexture } from '../hooks/useGeneratedTexture';
 
 interface FileObjectVisualsProps {
   file: FileData;
-  meshRef: React.RefObject<THREE.Group>;
+  meshRef?: React.RefObject<THREE.Group>;
 }
 
 /**
