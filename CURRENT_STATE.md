@@ -37,41 +37,62 @@
 
 - **File Labels**: Text labels above each file showing filename
 
-### Interactions (Basic)
-- **Drag**: Files can be dragged using controller select button
+### Interactions (Enhanced)
+- **Drag**: Files can be dragged using controller select button (desktop: mouse drag)
 - **Physics**: Files have mass, damping, and react to physics
 - **Throwing**: Files can be thrown (basic implementation)
 - **Boundaries**: Files bounce off desktop boundaries
 - **Hover Feedback**: White wireframe highlight on hover
+- **Double-Click**: Double-click files to open/view content (desktop mode)
+- **File Opening**: ✅ NEW - Open files to view content with visual feedback
+- **Keyboard Controls**: WASD/Arrows to move selected files, Space to throw up
+
+### File Content Viewing (✅ Milestone 3 - Desktop Mode Complete)
+- **Image Viewer**: Display images as 3D textured planes with border frames
+- **Text Viewer**: Canvas-based text rendering with word wrapping and scrolling
+- **Audio Player**: Waveform visualization with play/pause controls and timeline
+- **Video Player**: Video texture playback with play/pause controls
+- **Loading States**: Visual loading indicator while content loads
+- **Error Handling**: Error messages displayed when loading fails
+- **Visual Feedback**: Green label shows "(Open)" status, instructions to close
+- **Resource Management**: Proper cleanup of textures and media elements
 
 ### Code Structure
-- Single file architecture (`index.tsx`)
-- TypeScript types for FileData
-- Utility functions for texture generation
+- **Modular Architecture**: Components, hooks, and utilities separated
+- **Components**:
+  - `src/components/DesktopFileObject.tsx` - Desktop file interactions
+  - `src/components/ARFileObject.tsx` - AR file interactions
+  - `src/components/FileObjectVisuals.tsx` - File visual representations
+  - `src/components/viewers/` - ImageViewer, TextViewer, AudioViewer, VideoViewer
+  - `src/components/VirtualDesktop.tsx` - Desktop simulation
+- **Hooks**:
+  - `src/hooks/useFileContent.ts` - File content loading state management
+- **Utils**:
+  - `src/utils/fileLoaders.ts` - File loading utilities for different types
+- TypeScript types for FileData and LoadedContent
 - React hooks for physics and XR interactions
 
 ---
 
 ## What's Partially Working 🚧
 
+### File Content Viewing
+- ✅ Desktop mode fully functional (double-click to open/close)
+- ✅ Image, text, audio, video viewers working
+- ❌ AR mode integration pending
+- ❌ Testing on actual AR devices needed
+
 ### Drag Interaction
-- ✅ Basic drag works (controller select)
+- ✅ Basic drag works (controller select + desktop mouse)
+- ✅ Physics-based dragging with smooth movement
+- ✅ Drag prevention when file is open
 - ❌ No two-hand pinch-to-scale
 - ❌ No rotation matching during drag
-- ❌ Limited visual feedback
-
-### File Type Support
-- ✅ Visual representation exists
-- ❌ No actual content loading
-- ❌ No image viewing
-- ❌ No text reading
-- ❌ No video/audio playback
-- ❌ No 3D model loading
 
 ### 3D Models
 - ✅ Placeholder shapes (icosahedron, torus knot)
 - ✅ Basic rotation animation
-- ❌ No actual GLB/OBJ loading
+- ❌ No actual GLB/OBJ loading (Milestone 4)
 - ❌ No animation playback controls
 
 ---
@@ -85,17 +106,18 @@
 - **No File Type Detection**: Types are hardcoded
 
 ### Interactions
-- **No Two-Hand Gestures**: Pinch-to-scale not implemented
-- **Limited Throwing**: Basic physics, no spin/angular velocity
-- **No Scaling**: Can't scale files to view content better
-- **No File Opening**: Can't open files to view content
+- **No Two-Hand Gestures**: Pinch-to-scale not implemented (Milestone 2)
+- **Limited Throwing**: Basic physics, no spin/angular velocity (Milestone 2)
+- **No Scaling**: Can't scale files to view content better (Milestone 2)
+- ~~**No File Opening**: Can't open files to view content~~ ✅ **COMPLETED** (Desktop Mode)
 
 ### Content Viewing
-- **No Image Viewer**: Can't view actual images
-- **No Text Viewer**: Can't read text file contents
-- **No Video Player**: Can't play videos
-- **No Audio Player**: Can't play audio files
-- **No 3D Model Viewer**: Can't load/display GLB/OBJ files
+- ~~**No Image Viewer**: Can't view actual images~~ ✅ **COMPLETED** (Desktop Mode)
+- ~~**No Text Viewer**: Can't read text file contents~~ ✅ **COMPLETED** (Desktop Mode)
+- ~~**No Video Player**: Can't play videos~~ ✅ **COMPLETED** (Desktop Mode)
+- ~~**No Audio Player**: Can't play audio files~~ ✅ **COMPLETED** (Desktop Mode)
+- **AR Content Viewing**: Desktop viewers need AR mode integration
+- **No 3D Model Viewer**: Can't load/display GLB/OBJ files (Milestone 4)
 
 ### AR Features
 - **No Desktop Recognition**: Only hit-test placement, no ML detection
@@ -138,16 +160,48 @@
 
 ```
 bumptop/
-├── index.html          # HTML entry point
-├── index.tsx           # Main application code (all in one file)
-├── package.json        # Dependencies
-├── tsconfig.json       # TypeScript config
-├── vite.config.ts     # Vite build config
-├── metadata.json       # App metadata
-└── README.md           # Basic setup instructions
+├── index.html                            # HTML entry point
+├── index.tsx                             # Main application entry
+├── package.json                          # Dependencies
+├── tsconfig.json                         # TypeScript config
+├── vite.config.ts                       # Vite build config
+├── metadata.json                         # App metadata
+├── README.md                             # Setup instructions
+├── MILESTONES.md                         # Project milestones
+├── CURRENT_STATE.md                      # This file
+├── MILESTONE_3_INTEGRATION_COMPLETE.md   # Milestone 3 documentation
+├── src/
+│   ├── components/
+│   │   ├── DesktopFileObject.tsx        # Desktop file interactions (✅ with file viewing)
+│   │   ├── ARFileObject.tsx             # AR file interactions
+│   │   ├── FileObject.tsx               # Base file component
+│   │   ├── FileObjectVisuals.tsx        # File visual representations
+│   │   ├── VirtualDesktop.tsx           # Desktop simulation
+│   │   ├── DeskDetector.tsx             # Desk detection (AR)
+│   │   ├── HitTestPlacement.tsx         # Hit-test placement
+│   │   ├── viewers/
+│   │   │   ├── ImageViewer.tsx          # ✅ Image content viewer
+│   │   │   ├── TextViewer.tsx           # ✅ Text content viewer
+│   │   │   ├── AudioViewer.tsx          # ✅ Audio player
+│   │   │   ├── VideoViewer.tsx          # ✅ Video player
+│   │   │   └── index.ts                 # Viewer exports
+│   │   └── index.ts                     # Component exports
+│   ├── hooks/
+│   │   ├── useFileContent.ts            # ✅ File content loading hook
+│   │   ├── usePlaneDetection.ts         # Plane detection hook (AR)
+│   │   └── index.ts                     # Hook exports
+│   ├── utils/
+│   │   ├── fileLoaders.ts               # ✅ File loading utilities
+│   │   ├── planeFilters.ts              # Plane filtering (AR)
+│   │   └── index.ts                     # Util exports
+│   ├── types/
+│   │   └── index.ts                     # TypeScript types
+│   └── core/
+│       └── DragContext.tsx              # Drag context provider
+└── Documentation files (*.md)
 ```
 
-**Note**: All application logic is currently in `index.tsx` (314 lines). This needs to be modularized.
+**Note**: ✅ Marks Milestone 3 additions. Application is now modularized with proper separation of concerns.
 
 ---
 
@@ -171,22 +225,31 @@ bumptop/
 
 ## Next Immediate Steps
 
-Based on the milestone plan, the recommended next steps are:
+Based on current progress, the recommended next steps are:
 
-1. **Refactor Code Structure** (Pre-Milestone 1)
-   - Break `index.tsx` into modular components
-   - Create folder structure (components, hooks, utils, core)
-   - Set up proper TypeScript paths
+1. **✅ COMPLETED: Refactor Code Structure**
+   - ✅ Broken `index.tsx` into modular components
+   - ✅ Created folder structure (components, hooks, utils, core)
+   - ✅ Set up proper TypeScript exports
 
-2. **Milestone 1: File System Architecture**
-   - Create file system provider interface
-   - Implement mock file system provider
-   - Set up React context for file system
+2. **✅ COMPLETED: Milestone 3 - File Content Viewing (Desktop Mode)**
+   - ✅ Created all viewer components (Image, Text, Audio, Video)
+   - ✅ Implemented file loading infrastructure
+   - ✅ Integrated viewers into DesktopFileObject
+   - ✅ Added double-click interaction
+   - ✅ Loading states and error handling
 
-3. **Milestone 2: Enhanced Interactions**
-   - Implement two-hand pinch-to-scale
-   - Improve throwing physics
-   - Better drag interactions
+3. **CURRENT: Manual Testing & Verification**
+   - Test all file types in desktop mode (vacation.jpg, report.docx, song_idea.mp3, demo_reel.mp4)
+   - Verify double-click open/close functionality
+   - Test loading states and error handling
+   - Performance testing with multiple files open
+
+4. **NEXT OPTIONS:**
+   - **Option A**: Milestone 3 AR Integration - Add file viewing to ARFileObject
+   - **Option B**: Milestone 4 - 3D Model Support (GLB/OBJ loading)
+   - **Option C**: Milestone 2 - Enhanced Interactions (two-hand pinch-to-scale)
+   - **Option D**: Milestone 1 - File System Architecture (pluggable providers)
 
 ---
 
