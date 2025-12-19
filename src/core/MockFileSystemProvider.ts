@@ -11,14 +11,15 @@ export class MockFileSystemProvider implements FileSystemProvider {
   async initialize(): Promise<void> {
     if (this.initialized) return;
 
+    // TESTING: Swapped file order - moved song_idea.mp3 and sculpture_v2.glb to front
     const mockFiles: FileData[] = [
+      this.createMockFile('6', 'song_idea.mp3', '/music/song_idea.mp3', 3145728),
+      this.createMockFile('7', 'sculpture_v2.glb', '/models/sculpture_v2.glb', 892000, '#00FF00'),  // Bright green
       this.createMockFile('1', 'vacation.jpg', '/documents/vacation.jpg', 2048000),
       this.createMockFile('2', 'report.docx', '/documents/report.docx', 156000),
       this.createMockFile('3', 'project_alpha.obj', '/models/project_alpha.obj', 524000),
       this.createMockFile('4', 'meeting_notes.txt', '/notes/meeting_notes.txt', 8192),
       this.createMockFile('5', 'demo_reel.mp4', '/videos/demo_reel.mp4', 15728640),
-      this.createMockFile('6', 'song_idea.mp3', '/music/song_idea.mp3', 3145728),
-      this.createMockFile('7', 'sculpture_v2.glb', '/models/sculpture_v2.glb', 892000, '#00FF00'),  // Bright green
     ];
 
     mockFiles.forEach(file => this.files.set(file.id, file));
