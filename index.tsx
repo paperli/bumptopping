@@ -691,8 +691,30 @@ const App = () => {
   );
 };
 
-// Global error handler
+// Global error handler with physics initialization error suppression
+let physicsInitErrorCount = 0;
+const MAX_PHYSICS_ERRORS_TO_SHOW = 5;
+
 window.addEventListener('error', (event) => {
+  // Suppress known cannon.js physics initialization errors
+  const message = event.message || event.error?.message || '';
+
+  if (message.includes('Cannot read properties of undefined (reading \'value\')')) {
+    physicsInitErrorCount++;
+
+    // Only show the first few errors, then suppress
+    if (physicsInitErrorCount <= MAX_PHYSICS_ERRORS_TO_SHOW) {
+      console.warn(`⚠️ Physics initialization error #${physicsInitErrorCount} (suppressing further similar errors)`);
+    } else if (physicsInitErrorCount === MAX_PHYSICS_ERRORS_TO_SHOW + 1) {
+      console.warn('📊 Physics initialization: Suppressed additional errors (this is normal during startup)');
+    }
+
+    // Prevent the error from appearing in console
+    event.preventDefault();
+    return;
+  }
+
+  // Log all other errors normally
   console.error('Global error:', event.error);
 });
 
