@@ -5,3 +5,5 @@ export { VirtualDesktop, DesktopBoundaries } from './VirtualDesktop';
 export { ARFileObject } from './ARFileObject';
 export { DesktopFileObject } from './DesktopFileObject';
 export { FileObject } from './FileObject';
+export { DeskDetector } from './DeskDetector';
+export { HitTestPlacement } from './HitTestPlacement';

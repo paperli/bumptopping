@@ -1,7 +1,7 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useBox } from '@react-three/cannon';
-import { Text } from '@react-three/drei';
+import { Html } from '@react-three/drei';
 import * as THREE from 'three';
 import type { FileData } from '../types';
 import { FileObjectVisuals } from './FileObjectVisuals';
@@ -16,13 +16,40 @@ interface DesktopFileObjectProps {
  * Desktop Mode FileObject (uses standard Three.js events, no XR dependency)
  */
 export const DesktopFileObject: React.FC<DesktopFileObjectProps> = ({ file, position }) => {
-  const [ref, api] = useBox(() => ({
+  const boxConfig = useMemo(() => ({
     mass: 1,
     position,
     args: file.scale,
     linearDamping: 0.5,
     angularDamping: 0.5,
-  }));
+  }), [position, file.scale]);
+
+  const [ref, api] = useBox(() => boxConfig);
+
+  // Track if physics API is ready (cannon.js sometimes has delayed initialization)
+  const [physicsReady, setPhysicsReady] = useState(false);
+
+  useEffect(() => {
+    // Wait for physics API to be fully ready
+    if (!api || physicsReady) return;
+
+    // Delay to allow physics world to initialize
+    const timer = setTimeout(() => {
+      try {
+        // Try to subscribe to position - if this works, physics is ready
+        const unsubscribe = api.position?.subscribe?.(() => {});
+        if (unsubscribe) {
+          unsubscribe(); // Immediately unsubscribe, we just wanted to test
+          setPhysicsReady(true);
+        }
+      } catch (e) {
+        // Physics still initializing, try again
+        setTimeout(() => setPhysicsReady(true), 50);
+      }
+    }, 100);
+
+    return () => clearTimeout(timer);
+  }, [api, physicsReady]);
 
   const [hovered, setHover] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
@@ -43,28 +70,32 @@ export const DesktopFileObject: React.FC<DesktopFileObjectProps> = ({ file, posi
     }
 
     // Drag logic: Move file along a plane based on mouse/touch movement
-    if (isDragging && ref.current) {
-      const currentPos = new THREE.Vector3();
-      ref.current.getWorldPosition(currentPos);
+    if (isDragging && ref.current && physicsReady) {
+      try {
+        const currentPos = new THREE.Vector3();
+        ref.current.getWorldPosition(currentPos);
 
-      // Create ray from camera through pointer
-      raycaster.setFromCamera(pointer, camera);
+        // Create ray from camera through pointer
+        raycaster.setFromCamera(pointer, camera);
 
-      // Intersect with drag plane
-      const intersection = new THREE.Vector3();
-      raycaster.ray.intersectPlane(dragPlane.current, intersection);
+        // Intersect with drag plane
+        const intersection = new THREE.Vector3();
+        raycaster.ray.intersectPlane(dragPlane.current, intersection);
 
-      if (intersection) {
-        // Apply offset to maintain relative position
-        const targetPos = intersection.add(dragOffset.current);
-        const direction = targetPos.sub(currentPos);
-        const distance = direction.length();
+        if (intersection) {
+          // Apply offset to maintain relative position
+          const targetPos = intersection.add(dragOffset.current);
+          const direction = targetPos.sub(currentPos);
+          const distance = direction.length();
 
-        if (distance > 0.01) {
-          // Smooth movement towards target
-          const targetVel = direction.normalize().multiplyScalar(distance * 15);
-          api.velocity.set(targetVel.x, targetVel.y, targetVel.z);
+          if (distance > 0.01) {
+            // Smooth movement towards target
+            const targetVel = direction.normalize().multiplyScalar(distance * 15);
+            api.velocity.set(targetVel.x, targetVel.y, targetVel.z);
+          }
         }
+      } catch (e) {
+        // Silently catch physics errors during initialization
       }
     }
   });
@@ -97,6 +128,8 @@ export const DesktopFileObject: React.FC<DesktopFileObjectProps> = ({ file, posi
 
     // Left click or touch to drag
     if (e.button === 0 || e.button === undefined) {
+      if (!physicsReady) return;
+
       setIsDragging(true);
       setIsSelected(true);
       dragContext.setIsDragging(true);
@@ -125,6 +158,8 @@ export const DesktopFileObject: React.FC<DesktopFileObjectProps> = ({ file, posi
 
     // Right click to throw
     if (e.button === 2) {
+      if (!physicsReady) return;
+
       api.wakeUp();
       const throwForce = 5;
       api.velocity.set(
@@ -150,7 +185,7 @@ export const DesktopFileObject: React.FC<DesktopFileObjectProps> = ({ file, posi
         Math.pow(pointer.y - previousPointer.current.y, 2)
       );
 
-      if (dragSpeed > 0.01) {
+      if (dragSpeed > 0.01 && physicsReady) {
         const throwForce = dragSpeed * 3;
         // Apply throw velocity based on drag direction
         const throwDirection = new THREE.Vector3(
@@ -162,7 +197,7 @@ export const DesktopFileObject: React.FC<DesktopFileObjectProps> = ({ file, posi
           throwDirection.x * throwForce,
           throwDirection.y * throwForce + 1,
           throwDirection.z * throwForce
-        ) as any;
+        );
       }
     }
   }, [isDragging, dragContext, gl.domElement, pointer, api]);
@@ -231,6 +266,7 @@ export const DesktopFileObject: React.FC<DesktopFileObjectProps> = ({ file, posi
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.target !== gl.domElement) return;
+      if (!physicsReady) return;
 
       const force = 3;
       switch (e.key.toLowerCase()) {
@@ -265,7 +301,7 @@ export const DesktopFileObject: React.FC<DesktopFileObjectProps> = ({ file, posi
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isSelected, api, position, gl.domElement]);
+  }, [isSelected, api, position, gl.domElement, physicsReady]);
 
   return (
     <group
@@ -288,31 +324,39 @@ export const DesktopFileObject: React.FC<DesktopFileObjectProps> = ({ file, posi
         </mesh>
       )}
       <FileObjectVisuals file={file} meshRef={meshRef} />
-      <group position={[0, file.scale[1] / 2 + 0.05, 0]}>
-        <Text
-          fontSize={0.025}
-          color={isSelected ? '#ffff00' : 'white'}
-          anchorX="center"
-          anchorY="middle"
-          outlineWidth={0.002}
-          outlineColor="#000000"
-        >
-          {file.name}
-        </Text>
-        {isSelected && (
-          <Text
-            position={[0, -0.04, 0]}
-            fontSize={0.015}
-            color="#ffff00"
-            anchorX="center"
-            anchorY="middle"
-            outlineWidth={0.001}
-            outlineColor="#000000"
-          >
-            Selected (WASD/Arrows to move, Space to throw up)
-          </Text>
-        )}
-      </group>
+      <Html position={[0, file.scale[1] / 2 + 0.05, 0]} center>
+        <div style={{
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          gap: '4px'
+        }}>
+          <div style={{
+            color: isSelected ? '#ffff00' : 'white',
+            fontSize: '12px',
+            fontFamily: 'monospace',
+            textShadow: '0 0 4px #000, 0 0 2px #000',
+            whiteSpace: 'nowrap',
+            pointerEvents: 'none',
+            userSelect: 'none'
+          }}>
+            {file.name}
+          </div>
+          {isSelected && (
+            <div style={{
+              color: '#ffff00',
+              fontSize: '10px',
+              fontFamily: 'monospace',
+              textShadow: '0 0 4px #000, 0 0 2px #000',
+              whiteSpace: 'nowrap',
+              pointerEvents: 'none',
+              userSelect: 'none'
+            }}>
+              Selected (WASD/Arrows to move, Space to throw up)
+            </div>
+          )}
+        </div>
+      </Html>
     </group>
   );
 };

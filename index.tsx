@@ -3,26 +3,34 @@ import { createRoot } from 'react-dom/client';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { XR, ARButton, useXR, useHitTest } from '@react-three/xr';
 import { Physics } from '@react-three/cannon';
-import { OrbitControls, Html } from '@react-three/drei';
+import { OrbitControls, Html, Environment } from '@react-three/drei';
 import * as THREE from 'three';
 
 // Import extracted modules
 import { ErrorBoundary } from './src/components';
-import { FileObject, VirtualDesktop } from './src/components';
-import { MOCK_FILES, DragContext } from './src/core';
+import { FileObject, VirtualDesktop, DeskDetector, HitTestPlacement } from './src/components';
+import { DragContext, MockFileSystemProvider, FileSystemProviderComponent, useFileSystem } from './src/core';
 import { isIOS, isXRViewer, checkWebXRSupport } from './src/utils';
 
 // Desktop Scene (non-AR mode)
 const DesktopScene = () => {
+  const { files } = useFileSystem();
   const deskPosition = useMemo(() => new THREE.Vector3(0, 0, 0), []);
   const controlsRef = useRef<any>(null);
   const { gl } = useThree();
   const [isTouchDevice, setIsTouchDevice] = useState(false);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
   const [modifierKeys, setModifierKeys] = useState({ shift: false, alt: false, ctrl: false });
+  const [physicsReady, setPhysicsReady] = useState(false);
 
   useEffect(() => {
     console.log('Desktop mode: Desktop placed at origin');
+
+    // Delay physics initialization to prevent cannon.js errors
+    const physicsTimer = setTimeout(() => {
+      setPhysicsReady(true);
+    }, 200); // 200ms delay for physics world to fully initialize
+
     // Detect touch device
     setIsTouchDevice('ontouchstart' in window || navigator.maxTouchPoints > 0);
 
@@ -49,6 +57,7 @@ const DesktopScene = () => {
     window.addEventListener('mouseup', handleKeyUp);
 
     return () => {
+      clearTimeout(physicsTimer);
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
       window.removeEventListener('mousedown', handleKeyDown);
@@ -116,9 +125,13 @@ const DesktopScene = () => {
 
   return (
     <>
+      {/* Background - Sky blue gradient */}
+      <color attach="background" args={['#87CEEB']} />
+      <fog attach="fog" args={['#b5d8f0', 8, 20]} />
+
       <ambientLight intensity={0.5} />
       <directionalLight position={[2, 4, 2]} intensity={1} castShadow />
-      
+
       {/* Camera Controls for Desktop - Enhanced for touch */}
       <OrbitControls
         ref={controlsRef}
@@ -136,19 +149,24 @@ const DesktopScene = () => {
       {/* Desktop and Files */}
       <DragContext.Provider value={{ isDragging: isDraggingFile, setIsDragging: setIsDraggingFile }}>
         <Physics gravity={[0, -9.8, 0]}>
-          <VirtualDesktop position={deskPosition} />
-          {MOCK_FILES.map((file, i) => (
-            <FileObject
-              key={file.id}
-              file={file}
-              isDesktop={true}
-              position={[
-                deskPosition.x + (Math.random() - 0.5) * 1.2,
-                deskPosition.y + 0.3 + (i * 0.05),
-                deskPosition.z + (Math.random() - 0.5) * 0.8
-              ] as [number, number, number]}
-            />
-          ))}
+          {physicsReady && <VirtualDesktop position={deskPosition} />}
+          {physicsReady && files.map((file, i) => {
+            // Arrange files in a grid pattern (3 columns)
+            const col = i % 3;
+            const row = Math.floor(i / 3);
+            return (
+              <FileObject
+                key={file.id}
+                file={file}
+                isDesktop={true}
+                position={[
+                  deskPosition.x + (col - 1) * 0.5,  // -0.5, 0, 0.5
+                  deskPosition.y + 0.5,
+                  deskPosition.z + (row - 1) * 0.4   // -0.4, 0, 0.4
+                ] as [number, number, number]}
+              />
+            );
+          })}
         </Physics>
       </DragContext.Provider>
     </>
@@ -156,102 +174,143 @@ const DesktopScene = () => {
 };
 
 const ARScene = () => {
+  const { files } = useFileSystem();
   const [deskPosition, setDeskPosition] = useState<THREE.Vector3 | null>(null);
-  const [hitTestAvailable, setHitTestAvailable] = useState(true);
-  const hitTestRef = useRef<THREE.Group>(null);
-  
-  // Use v5 useHitTest - will fail gracefully if not available (common on iOS)
-  useHitTest((hitMatrix) => {
-    if (!deskPosition && hitTestRef.current) {
-      setHitTestAvailable(true);
-      hitTestRef.current.visible = true;
-      hitMatrix.decompose(
-        hitTestRef.current.position,
-        hitTestRef.current.quaternion,
-        hitTestRef.current.scale
-      );
-    }
-  });
+  const [placementMethod, setPlacementMethod] = useState<'plane' | 'hittest' | 'fallback' | null>(null);
+  const [tryPlaneDetection, setTryPlaneDetection] = useState(true);
+  const [tryHitTest, setTryHitTest] = useState(false);
+  const { isPresenting } = useXR();
 
-  const { controllers, isPresenting } = useXR();
+  // Handle plane detection success
+  const handleDeskDetected = (position: THREE.Vector3, plane: XRPlane) => {
+    console.log('✅ Desktop auto-placed via plane detection at:', position);
+    setDeskPosition(position);
+    setPlacementMethod('plane');
+  };
 
-  // Fallback: If hit-test not working and in AR session, place desktop after delay
-  useEffect(() => {
-    if (isPresenting && !deskPosition) {
-      console.log('AR session started, waiting for hit-test...');
-      const timer = setTimeout(() => {
-        // If hit-test hasn't worked after 3 seconds, place desktop at default position
-        if (!deskPosition) {
-          console.warn('Hit-test not available after 3s, using default desktop position');
-          setDeskPosition(new THREE.Vector3(0, -1.5, -1.5));
-        }
-      }, 3000);
-      return () => clearTimeout(timer);
-    }
-  }, [isPresenting, deskPosition]);
-  
-  // Log when desktop is placed
-  useEffect(() => {
-    if (deskPosition) {
-      console.log('Desktop placed at:', deskPosition);
-    }
-  }, [deskPosition]);
+  // Handle hit-test placement
+  const handleHitTestPlacement = (position: THREE.Vector3) => {
+    console.log('✅ Desktop placed via hit-test at:', position);
+    setDeskPosition(position);
+    setPlacementMethod('hittest');
+  };
 
+  // Fallback chain: Plane Detection -> Hit-Test -> Default Position
   useEffect(() => {
-    // Manual listener for placing desk
-    const onSelect = () => {
-       if (!deskPosition && hitTestRef.current && hitTestRef.current.visible) {
-        const pos = new THREE.Vector3();
-        hitTestRef.current.getWorldPosition(pos);
-        setDeskPosition(pos);
+    if (!isPresenting || deskPosition) {
+      return;
+    }
+
+    console.log('AR session started, attempting plane detection...');
+
+    // After 2 seconds, if plane detection hasn't worked, try hit-test
+    const planeDetectionTimer = setTimeout(() => {
+      if (!deskPosition) {
+        console.log('⏱️ Plane detection timeout, falling back to hit-test');
+        setTryPlaneDetection(false);
+        setTryHitTest(true);
       }
-    };
+    }, 2000);
 
-    controllers.forEach(c => c.controller.addEventListener('select', onSelect));
-    return () => controllers.forEach(c => c.controller.removeEventListener('select', onSelect));
-  }, [controllers, deskPosition]);
+    // After 5 seconds total (2s plane + 3s hit-test), use default position
+    const fallbackTimer = setTimeout(() => {
+      if (!deskPosition) {
+        console.warn('⏱️ All placement methods exhausted, using default position');
+        setDeskPosition(new THREE.Vector3(0, -1.5, -1.5));
+        setPlacementMethod('fallback');
+      }
+    }, 5000);
+
+    return () => {
+      clearTimeout(planeDetectionTimer);
+      clearTimeout(fallbackTimer);
+    };
+  }, [isPresenting, deskPosition]);
 
   return (
     <>
+      {/* Background - transparent for AR pass-through, visible in preview */}
+      <color attach="background" args={['#87CEEB']} />
+
       <ambientLight intensity={0.5} />
       <directionalLight position={[2, 4, 2]} intensity={1} castShadow />
 
-      {!deskPosition && (
-        <group ref={hitTestRef} visible={false}>
-          <mesh rotation={[-Math.PI / 2, 0, 0]}>
-            <ringGeometry args={[0.05, 0.08, 32]} />
-            <meshBasicMaterial color="white" />
+      {/* Step 1: Try plane detection first */}
+      {!deskPosition && tryPlaneDetection && (
+        <DeskDetector
+          onDeskDetected={handleDeskDetected}
+          visualizeDetection={true} // Shows best candidate plane with stability indicator
+          autoPlaceThreshold={0.6} // Slightly higher threshold for better accuracy
+          collectionTime={2000} // Collect planes for 2 seconds before placing
+          stabilityThreshold={0.95} // 95% stability required
+        />
+      )}
+
+      {/* Step 2: Fall back to hit-test if plane detection doesn't work */}
+      {!deskPosition && tryHitTest && (
+        <HitTestPlacement
+          onDeskPlaced={handleHitTestPlacement}
+          enabled={true}
+        />
+      )}
+
+      {/* AR Debug Indicators - 3D geometry instead of Html (Html causes freezing in XR) */}
+      {deskPosition && (
+        <group>
+          {/* Central status sphere above desktop */}
+          <mesh position={[deskPosition.x, deskPosition.y + 0.6, deskPosition.z]}>
+            <sphereGeometry args={[0.05]} />
+            <meshBasicMaterial
+              color={placementMethod === 'fallback' ? '#ffff00' : '#00ff00'}
+              emissive={placementMethod === 'fallback' ? '#ffff00' : '#00ff00'}
+              emissiveIntensity={1.5}
+            />
           </mesh>
-          <Html position={[0, 0.15, 0]} center>
-            <div style={{
-              color: 'white',
-              fontSize: '16px',
-              fontFamily: 'monospace',
-              textShadow: '0 0 4px #000, 0 0 2px #000',
-              whiteSpace: 'nowrap',
-              pointerEvents: 'none',
-              userSelect: 'none'
-            }}>
-              Tap to Place Desktop
-            </div>
-          </Html>
+
+          {/* Corner markers to show desktop boundaries */}
+          {/* Back-left corner */}
+          <mesh position={[deskPosition.x - 1.0, deskPosition.y + 0.05, deskPosition.z - 0.75]}>
+            <sphereGeometry args={[0.03]} />
+            <meshBasicMaterial color="#00ffff" emissive="#00ffff" emissiveIntensity={1.0} />
+          </mesh>
+          {/* Back-right corner */}
+          <mesh position={[deskPosition.x + 1.0, deskPosition.y + 0.05, deskPosition.z - 0.75]}>
+            <sphereGeometry args={[0.03]} />
+            <meshBasicMaterial color="#00ffff" emissive="#00ffff" emissiveIntensity={1.0} />
+          </mesh>
+          {/* Front-left corner */}
+          <mesh position={[deskPosition.x - 1.0, deskPosition.y + 0.05, deskPosition.z + 0.75]}>
+            <sphereGeometry args={[0.03]} />
+            <meshBasicMaterial color="#00ffff" emissive="#00ffff" emissiveIntensity={1.0} />
+          </mesh>
+          {/* Front-right corner */}
+          <mesh position={[deskPosition.x + 1.0, deskPosition.y + 0.05, deskPosition.z + 0.75]}>
+            <sphereGeometry args={[0.03]} />
+            <meshBasicMaterial color="#00ffff" emissive="#00ffff" emissiveIntensity={1.0} />
+          </mesh>
         </group>
       )}
 
+      {/* Render desktop and files once positioned */}
       {deskPosition && (
         <Physics gravity={[0, -9.8, 0]}>
           <VirtualDesktop position={deskPosition} />
-          {MOCK_FILES.map((file, i) => (
-            <FileObject
-              key={file.id}
-              file={file}
-              position={[
-                deskPosition.x + (Math.random() - 0.5) * 1.2,
-                deskPosition.y + 0.3 + (i * 0.05),
-                deskPosition.z + (Math.random() - 0.5) * 0.8
-              ] as [number, number, number]}
-            />
-          ))}
+          {files.map((file, i) => {
+            // Arrange files in a grid pattern (3 columns)
+            const col = i % 3;
+            const row = Math.floor(i / 3);
+            return (
+              <FileObject
+                key={file.id}
+                file={file}
+                position={[
+                  deskPosition.x + (col - 1) * 0.5,  // -0.5, 0, 0.5
+                  deskPosition.y + 0.5,
+                  deskPosition.z + (row - 1) * 0.4   // -0.4, 0, 0.4
+                ] as [number, number, number]}
+              />
+            );
+          })}
         </Physics>
       )}
     </>
@@ -394,11 +453,11 @@ const App = () => {
     <>
       {/* AR Button - only functional if WebXR is available */}
       {!desktopMode && (
-        <ARButton 
-          sessionInit={{ 
-            optionalFeatures: ['hit-test', 'local-floor', 'bounded-floor'],
-            requiredFeatures: [] // Don't require hit-test for iOS compatibility
-          }} 
+        <ARButton
+          sessionInit={{
+            optionalFeatures: ['plane-detection', 'hit-test', 'local-floor', 'bounded-floor'],
+            requiredFeatures: [] // Don't require features for maximum compatibility
+          }}
         />
       )}
       <Canvas 
@@ -641,6 +700,9 @@ window.addEventListener('unhandledrejection', (event) => {
   console.error('Unhandled promise rejection:', event.reason);
 });
 
+// Initialize file system provider
+const mockFileSystem = new MockFileSystemProvider();
+
 const rootElement = window.document.getElementById('root');
 if (!rootElement) {
   console.error('Root element not found!');
@@ -648,7 +710,9 @@ if (!rootElement) {
   const root = createRoot(rootElement);
   root.render(
     <ErrorBoundary>
-      <App />
+      <FileSystemProviderComponent initialProvider={mockFileSystem}>
+        <App />
+      </FileSystemProviderComponent>
     </ErrorBoundary>
   );
 }
