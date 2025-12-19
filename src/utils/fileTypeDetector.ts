@@ -23,8 +23,8 @@ const FILE_TYPE_CONFIG: Record<FileType, FileTypeConfig> = {
   audio: {
     extensions: ['.mp3', '.wav', '.ogg', '.m4a', '.flac', '.aac'],
     mimeTypes: ['audio/mpeg', 'audio/wav', 'audio/ogg', 'audio/mp4'],
-    defaultColor: '#FF9F1C',
-    defaultScale: [0.15, 0.15, 0.15],
+    defaultColor: '#FF6600',  // Brighter orange for better visibility
+    defaultScale: [0.18, 0.18, 0.18],  // Slightly larger
   },
   video: {
     extensions: ['.mp4', '.webm', '.mov', '.avi', '.mkv', '.flv'],
@@ -36,7 +36,7 @@ const FILE_TYPE_CONFIG: Record<FileType, FileTypeConfig> = {
     extensions: ['.obj', '.glb', '.gltf', '.fbx', '.dae', '.stl'],
     mimeTypes: ['model/gltf-binary', 'model/gltf+json'],
     defaultColor: '#FFE66D',
-    defaultScale: [0.2, 0.2, 0.2],
+    defaultScale: [0.22, 0.22, 0.22],  // Slightly larger
   },
   pdf: {
     extensions: ['.pdf'],

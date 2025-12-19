@@ -61,6 +61,15 @@ export const DesktopFileObject: React.FC<DesktopFileObjectProps> = ({ file, posi
   const [isSelected, setIsSelected] = useState(false);
   const meshRef = useRef<THREE.Group>(null);
   const { raycaster, camera, gl, pointer } = useThree();
+
+  // Debug: Check if visual is at correct position
+  useEffect(() => {
+    if (ref.current && physicsReady) {
+      const pos = new THREE.Vector3();
+      ref.current.getWorldPosition(pos);
+      console.log(`👁️ ${file.name} visual at [${pos.x.toFixed(2)}, ${pos.y.toFixed(2)}, ${pos.z.toFixed(2)}]`);
+    }
+  }, [ref, physicsReady, file.name]);
   const dragContext = React.useContext(DragContext);
   const dragPlane = useRef<THREE.Plane>(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0));
   const dragOffset = useRef<THREE.Vector3>(new THREE.Vector3());

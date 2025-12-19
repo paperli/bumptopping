@@ -18,7 +18,7 @@ export class MockFileSystemProvider implements FileSystemProvider {
       this.createMockFile('4', 'meeting_notes.txt', '/notes/meeting_notes.txt', 8192),
       this.createMockFile('5', 'demo_reel.mp4', '/videos/demo_reel.mp4', 15728640),
       this.createMockFile('6', 'song_idea.mp3', '/music/song_idea.mp3', 3145728),
-      this.createMockFile('7', 'sculpture_v2.glb', '/models/sculpture_v2.glb', 892000),
+      this.createMockFile('7', 'sculpture_v2.glb', '/models/sculpture_v2.glb', 892000, '#00FF00'),  // Bright green
     ];
 
     mockFiles.forEach(file => this.files.set(file.id, file));
@@ -150,7 +150,8 @@ export class MockFileSystemProvider implements FileSystemProvider {
     id: string,
     name: string,
     path: string,
-    size: number
+    size: number,
+    customColor?: string
   ): FileData {
     const extension = getFileExtension(name);
     const type = detectFileType(name);
@@ -167,7 +168,7 @@ export class MockFileSystemProvider implements FileSystemProvider {
       extension,
       createdAt,
       modifiedAt: new Date(createdAt.getTime() + Math.random() * daysAgo * 24 * 60 * 60 * 1000),
-      color: getDefaultColor(type),
+      color: customColor || getDefaultColor(type),
       scale: getDefaultScale(type),
     };
 

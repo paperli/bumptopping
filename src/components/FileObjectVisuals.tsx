@@ -52,7 +52,11 @@ export const FileObjectVisuals: React.FC<FileObjectVisualsProps> = ({ file, mesh
         </RoundedBox>
       ) : (
         <Box args={[file.scale[0], file.scale[1], file.scale[2]]} castShadow>
-          <meshStandardMaterial map={texture} />
+          <meshStandardMaterial
+            map={texture}
+            emissive={file.type === 'audio' ? file.color : '#000000'}
+            emissiveIntensity={file.type === 'audio' ? 0.5 : 0}
+          />
         </Box>
       )}
     </group>
