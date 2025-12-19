@@ -5,6 +5,8 @@ import { Html } from '@react-three/drei';
 import * as THREE from 'three';
 import type { FileData } from '../types';
 import { FileObjectVisuals } from './FileObjectVisuals';
+import { ImageViewer, TextViewer, AudioViewer, VideoViewer } from './viewers';
+import { useFileContent } from '../hooks';
 import { DragContext } from '../core/DragContext';
 
 interface DesktopFileObjectProps {
@@ -59,8 +61,13 @@ export const DesktopFileObject: React.FC<DesktopFileObjectProps> = ({ file, posi
   const [hovered, setHover] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [isSelected, setIsSelected] = useState(false);
+  const [isOpen, setIsOpen] = useState(false);
+  const lastClickTime = useRef(0);
   const meshRef = useRef<THREE.Group>(null);
   const { raycaster, camera, gl, pointer } = useThree();
+
+  // File content loading
+  const { content, isLoading, error, load, unload } = useFileContent(file);
 
   // Debug: Check if visual is at correct position
   useEffect(() => {
@@ -140,9 +147,34 @@ export const DesktopFileObject: React.FC<DesktopFileObjectProps> = ({ file, posi
 
     e.stopPropagation();
 
-    // Left click or touch to drag
+    // Left click or touch
     if (e.button === 0 || e.button === undefined) {
       if (!physicsReady) return;
+
+      // Detect double-click (within 300ms)
+      const now = Date.now();
+      const timeSinceLastClick = now - lastClickTime.current;
+      lastClickTime.current = now;
+
+      if (timeSinceLastClick < 300) {
+        // Double-click: Open or close file
+        console.log(`🖱️ Double-click on ${file.name}`);
+        if (isOpen) {
+          // Close file
+          setIsOpen(false);
+          unload();
+        } else {
+          // Open file
+          setIsOpen(true);
+          load();
+        }
+        return; // Don't start dragging on double-click
+      }
+
+      // Don't allow dragging when file is open
+      if (isOpen) {
+        return;
+      }
 
       setIsDragging(true);
       setIsSelected(true);
@@ -173,6 +205,7 @@ export const DesktopFileObject: React.FC<DesktopFileObjectProps> = ({ file, posi
     // Right click to throw
     if (e.button === 2) {
       if (!physicsReady) return;
+      if (isOpen) return; // Don't throw when open
 
       api.wakeUp();
       const throwForce = 5;
@@ -326,7 +359,7 @@ export const DesktopFileObject: React.FC<DesktopFileObjectProps> = ({ file, posi
       onPointerUp={handlePointerUp}
       onPointerMove={handlePointerMove}
     >
-      {(hovered || isSelected) && (
+      {(hovered || isSelected) && !isOpen && (
         <mesh>
           <boxGeometry args={[file.scale[0] + 0.05, file.scale[1] + 0.05, file.scale[2] + 0.05]} />
           <meshBasicMaterial
@@ -337,7 +370,62 @@ export const DesktopFileObject: React.FC<DesktopFileObjectProps> = ({ file, posi
           />
         </mesh>
       )}
-      <FileObjectVisuals file={file} meshRef={meshRef} />
+
+      {/* Show file icon when closed */}
+      {!isOpen && <FileObjectVisuals file={file} meshRef={meshRef} />}
+
+      {/* Show content viewer when open */}
+      {isOpen && content && (
+        <group position={[0, 0.3, 0]}>
+          {content.type === 'image' && content.data instanceof THREE.Texture && (
+            <ImageViewer texture={content.data} width={0.6} height={0.6} />
+          )}
+          {content.type === 'text' && typeof content.data === 'string' && (
+            <TextViewer text={content.data} width={0.6} height={0.7} />
+          )}
+          {content.type === 'audio' && content.data instanceof HTMLAudioElement && (
+            <AudioViewer audio={content.data} width={0.5} height={0.4} />
+          )}
+          {content.type === 'video' && content.data instanceof HTMLVideoElement && (
+            <VideoViewer video={content.data} width={0.6} height={0.45} />
+          )}
+        </group>
+      )}
+
+      {/* Loading indicator */}
+      {isLoading && (
+        <Html position={[0, 0.2, 0]} center>
+          <div style={{
+            background: 'rgba(0, 0, 0, 0.8)',
+            color: 'white',
+            padding: '12px 20px',
+            borderRadius: '8px',
+            fontSize: '14px',
+            fontFamily: 'monospace',
+          }}>
+            Loading {file.name}...
+          </div>
+        </Html>
+      )}
+
+      {/* Error display */}
+      {error && (
+        <Html position={[0, 0.2, 0]} center>
+          <div style={{
+            background: 'rgba(200, 0, 0, 0.9)',
+            color: 'white',
+            padding: '12px 20px',
+            borderRadius: '8px',
+            fontSize: '12px',
+            fontFamily: 'monospace',
+            maxWidth: '200px',
+          }}>
+            Error: {error}
+          </div>
+        </Html>
+      )}
+
+      {/* File name label */}
       <Html position={[0, file.scale[1] / 2 + 0.05, 0]} center>
         <div style={{
           display: 'flex',
@@ -346,7 +434,7 @@ export const DesktopFileObject: React.FC<DesktopFileObjectProps> = ({ file, posi
           gap: '4px'
         }}>
           <div style={{
-            color: isSelected ? '#ffff00' : 'white',
+            color: isOpen ? '#00ff00' : (isSelected ? '#ffff00' : 'white'),
             fontSize: '12px',
             fontFamily: 'monospace',
             textShadow: '0 0 4px #000, 0 0 2px #000',
@@ -354,9 +442,9 @@ export const DesktopFileObject: React.FC<DesktopFileObjectProps> = ({ file, posi
             pointerEvents: 'none',
             userSelect: 'none'
           }}>
-            {file.name}
+            {file.name} {isOpen && '(Open)'}
           </div>
-          {isSelected && (
+          {isSelected && !isOpen && (
             <div style={{
               color: '#ffff00',
               fontSize: '10px',
@@ -367,6 +455,19 @@ export const DesktopFileObject: React.FC<DesktopFileObjectProps> = ({ file, posi
               userSelect: 'none'
             }}>
               Selected (WASD/Arrows to move, Space to throw up)
+            </div>
+          )}
+          {isOpen && (
+            <div style={{
+              color: '#00ff00',
+              fontSize: '10px',
+              fontFamily: 'monospace',
+              textShadow: '0 0 4px #000, 0 0 2px #000',
+              whiteSpace: 'nowrap',
+              pointerEvents: 'none',
+              userSelect: 'none'
+            }}>
+              Double-click to close
             </div>
           )}
         </div>
