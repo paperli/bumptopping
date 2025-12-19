@@ -151,15 +151,15 @@ const DesktopScene = () => {
         <Physics gravity={[0, -9.8, 0]}>
           {physicsReady && <VirtualDesktop position={deskPosition} />}
           {physicsReady && files.map((file, i) => {
-            // Arrange files in a grid pattern (3 columns)
+            // Arrange files in a wider grid pattern (3 columns with more spacing)
             const col = i % 3;
             const row = Math.floor(i / 3);
             const pos: [number, number, number] = [
-              deskPosition.x + (col - 1) * 0.5,  // -0.5, 0, 0.5
-              deskPosition.y + 0.5,
-              deskPosition.z + (row - 1) * 0.4   // -0.4, 0, 0.4
+              deskPosition.x + (col - 1) * 0.7,  // Increased from 0.5 to 0.7 for more horizontal spacing
+              deskPosition.y + 0.8,              // Increased from 0.5 to 0.8 for gentler drop
+              deskPosition.z + (row - 1) * 0.6   // Increased from 0.4 to 0.6 for more depth spacing
             ];
-            console.log(`📍 Positioning ${file.name} at [${pos[0]}, ${pos[1]}, ${pos[2]}]`);
+            console.log(`📍 Positioning ${file.name} at [${pos[0].toFixed(2)}, ${pos[1].toFixed(2)}, ${pos[2].toFixed(2)}]`);
             return (
               <FileObject
                 key={file.id}
