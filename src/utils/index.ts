@@ -14,3 +14,12 @@ export {
   isModelFile,
   isTextFile
 } from './fileTypeDetector';
+export {
+  loadImageFile,
+  loadTextFile,
+  loadAudioFile,
+  loadVideoFile,
+  loadFileContent,
+  cleanupFileContent
+} from './fileLoaders';
+export type { LoadedContent } from './fileLoaders';
