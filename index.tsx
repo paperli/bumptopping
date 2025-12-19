@@ -154,16 +154,18 @@ const DesktopScene = () => {
             // Arrange files in a grid pattern (3 columns)
             const col = i % 3;
             const row = Math.floor(i / 3);
+            const pos: [number, number, number] = [
+              deskPosition.x + (col - 1) * 0.5,  // -0.5, 0, 0.5
+              deskPosition.y + 0.5,
+              deskPosition.z + (row - 1) * 0.4   // -0.4, 0, 0.4
+            ];
+            console.log(`📍 Positioning ${file.name} at [${pos[0]}, ${pos[1]}, ${pos[2]}]`);
             return (
               <FileObject
                 key={file.id}
                 file={file}
                 isDesktop={true}
-                position={[
-                  deskPosition.x + (col - 1) * 0.5,  // -0.5, 0, 0.5
-                  deskPosition.y + 0.5,
-                  deskPosition.z + (row - 1) * 0.4   // -0.4, 0, 0.4
-                ] as [number, number, number]}
+                position={pos}
               />
             );
           })}

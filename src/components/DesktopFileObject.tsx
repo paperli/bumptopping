@@ -16,13 +16,16 @@ interface DesktopFileObjectProps {
  * Desktop Mode FileObject (uses standard Three.js events, no XR dependency)
  */
 export const DesktopFileObject: React.FC<DesktopFileObjectProps> = ({ file, position }) => {
-  const boxConfig = useMemo(() => ({
-    mass: 1,
-    position,
-    args: file.scale,
-    linearDamping: 0.5,
-    angularDamping: 0.5,
-  }), [position, file.scale]);
+  const boxConfig = useMemo(() => {
+    console.log(`🔧 Creating physics body for ${file.name} at position [${position[0]}, ${position[1]}, ${position[2]}]`);
+    return {
+      mass: 1,
+      position,
+      args: file.scale,
+      linearDamping: 0.5,
+      angularDamping: 0.5,
+    };
+  }, [position, file.scale, file.name]);
 
   const [ref, api] = useBox(() => boxConfig);
 
@@ -37,9 +40,11 @@ export const DesktopFileObject: React.FC<DesktopFileObjectProps> = ({ file, posi
     const timer = setTimeout(() => {
       try {
         // Try to subscribe to position - if this works, physics is ready
-        const unsubscribe = api.position?.subscribe?.(() => {});
+        const unsubscribe = api.position?.subscribe?.((pos) => {
+          console.log(`✅ ${file.name} physics ready at position [${pos[0].toFixed(2)}, ${pos[1].toFixed(2)}, ${pos[2].toFixed(2)}]`);
+        });
         if (unsubscribe) {
-          unsubscribe(); // Immediately unsubscribe, we just wanted to test
+          unsubscribe(); // Immediately unsubscribe after first position report
           setPhysicsReady(true);
         }
       } catch (e) {
@@ -49,7 +54,7 @@ export const DesktopFileObject: React.FC<DesktopFileObjectProps> = ({ file, posi
     }, 100);
 
     return () => clearTimeout(timer);
-  }, [api, physicsReady]);
+  }, [api, physicsReady, file.name]);
 
   const [hovered, setHover] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
