@@ -156,9 +156,18 @@ export const DesktopFileObject: React.FC<DesktopFileObjectProps> = ({ file, posi
       const timeSinceLastClick = now - lastClickTime.current;
       lastClickTime.current = now;
 
+      console.log(`🖱️ Click on ${file.name}, timeSince: ${timeSinceLastClick}ms, isOpen: ${isOpen}`);
+
       if (timeSinceLastClick < 300) {
         // Double-click: Open or close file
-        console.log(`🖱️ Double-click on ${file.name}`);
+        console.log(`🖱️ DOUBLE-CLICK DETECTED on ${file.name}`);
+
+        // 3D model files don't need viewers (they're already 3D objects)
+        if (file.type === 'model') {
+          console.log(`📦 ${file.name} is a 3D model - no viewer needed`);
+          return; // Don't open viewers for models
+        }
+
         if (isOpen) {
           // Close file
           setIsOpen(false);
@@ -359,7 +368,8 @@ export const DesktopFileObject: React.FC<DesktopFileObjectProps> = ({ file, posi
       onPointerUp={handlePointerUp}
       onPointerMove={handlePointerMove}
     >
-      {(hovered || isSelected) && !isOpen && (
+      {/* Wireframe highlight when hovered or selected */}
+      {(hovered || isSelected) && (
         <mesh>
           <boxGeometry args={[file.scale[0] + 0.05, file.scale[1] + 0.05, file.scale[2] + 0.05]} />
           <meshBasicMaterial
@@ -371,12 +381,12 @@ export const DesktopFileObject: React.FC<DesktopFileObjectProps> = ({ file, posi
         </mesh>
       )}
 
-      {/* Show file icon when closed */}
-      {!isOpen && <FileObjectVisuals file={file} meshRef={meshRef} />}
+      {/* File icon - always visible */}
+      <FileObjectVisuals file={file} meshRef={meshRef} />
 
-      {/* Show content viewer when open */}
+      {/* Content viewer - separate object positioned above and in front of file */}
       {isOpen && content && (
-        <group position={[0, 0.3, 0]}>
+        <group position={[0, 0.6, 0.4]} rotation={[-Math.PI / 4, 0, 0]}>
           {content.type === 'image' && content.data instanceof THREE.Texture && (
             <ImageViewer texture={content.data} width={0.6} height={0.6} />
           )}

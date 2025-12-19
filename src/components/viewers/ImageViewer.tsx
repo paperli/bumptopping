@@ -24,10 +24,11 @@ export const ImageViewer: React.FC<ImageViewerProps> = ({
       {/* Main image plane */}
       <mesh castShadow receiveShadow>
         <planeGeometry args={[width, height]} />
-        <meshStandardMaterial
+        <meshBasicMaterial
           map={texture}
           side={THREE.DoubleSide}
           transparent={texture.format === THREE.RGBAFormat}
+          toneMapped={false}
         />
       </mesh>
 

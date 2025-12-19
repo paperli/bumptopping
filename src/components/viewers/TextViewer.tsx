@@ -86,9 +86,10 @@ export const TextViewer: React.FC<TextViewerProps> = ({
       {/* Text display plane */}
       <mesh castShadow receiveShadow>
         <planeGeometry args={[width, height]} />
-        <meshStandardMaterial
+        <meshBasicMaterial
           map={texture}
           side={THREE.DoubleSide}
+          toneMapped={false}
         />
       </mesh>
 
