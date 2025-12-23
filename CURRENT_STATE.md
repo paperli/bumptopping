@@ -238,18 +238,20 @@ Based on current progress, the recommended next steps are:
    - ✅ Integrated viewers into DesktopFileObject
    - ✅ Added double-click interaction
    - ✅ Loading states and error handling
+   - ✅ ViewerContext architecture (commit 5b19ded)
+   - ✅ Clean code pushed to remote
 
-3. **CURRENT: Manual Testing & Verification**
-   - Test all file types in desktop mode (vacation.jpg, report.docx, song_idea.mp3, demo_reel.mp4)
-   - Verify double-click open/close functionality
-   - Test loading states and error handling
-   - Performance testing with multiple files open
+3. **🚧 IN PROGRESS: Milestone 3 - AR Mode Integration (~15% remaining)**
+   - ❌ Add file viewing to ARFileObject component
+   - ❌ Controller-based file opening interaction
+   - ❌ Manual testing (desktop + AR devices)
+   - ❌ Documentation updates
+   - **See `MILESTONE_3_REMAINING.md` for detailed task list**
 
-4. **NEXT OPTIONS:**
-   - **Option A**: Milestone 3 AR Integration - Add file viewing to ARFileObject
-   - **Option B**: Milestone 4 - 3D Model Support (GLB/OBJ loading)
-   - **Option C**: Milestone 2 - Enhanced Interactions (two-hand pinch-to-scale)
-   - **Option D**: Milestone 1 - File System Architecture (pluggable providers)
+4. **NEXT OPTIONS (After Milestone 3):**
+   - **Option A**: Milestone 4 - 3D Model Support (GLB/OBJ loading)
+   - **Option B**: Milestone 2 - Enhanced Interactions (two-hand pinch-to-scale)
+   - **Option C**: Milestone 1 - File System Architecture (pluggable providers)
 
 ---
 
