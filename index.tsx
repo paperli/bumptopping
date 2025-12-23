@@ -9,12 +9,14 @@ import * as THREE from 'three';
 // Import extracted modules
 import { ErrorBoundary } from './src/components';
 import { FileObject, VirtualDesktop, DeskDetector, HitTestPlacement } from './src/components';
-import { DragContext, MockFileSystemProvider, FileSystemProviderComponent, useFileSystem } from './src/core';
+import { ImageViewer, TextViewer, AudioViewer, VideoViewer } from './src/components/viewers';
+import { DragContext, MockFileSystemProvider, FileSystemProviderComponent, useFileSystem, ViewerProvider, useViewerContext } from './src/core';
 import { isIOS, isXRViewer, checkWebXRSupport } from './src/utils';
 
 // Desktop Scene (non-AR mode)
 const DesktopScene = () => {
   const { files } = useFileSystem();
+  const viewerContext = useViewerContext();
   const deskPosition = useMemo(() => new THREE.Vector3(0, 0, 0), []);
   const controlsRef = useRef<any>(null);
   const { gl } = useThree();
@@ -170,6 +172,25 @@ const DesktopScene = () => {
             );
           })}
         </Physics>
+
+        {/* Render viewers outside Physics component */}
+        {Array.from(viewerContext.openViewers.entries()).map(([fileId, viewer]) => (
+          <group key={fileId} position={viewer.position}>
+            {/* Render appropriate viewer based on content type */}
+            {viewer.content.type === 'image' && viewer.content.data instanceof THREE.Texture && (
+              <ImageViewer texture={viewer.content.data} width={0.6} height={0.6} />
+            )}
+            {viewer.content.type === 'text' && typeof viewer.content.data === 'string' && (
+              <TextViewer text={viewer.content.data} width={0.6} height={0.7} />
+            )}
+            {viewer.content.type === 'audio' && viewer.content.data instanceof HTMLAudioElement && (
+              <AudioViewer audio={viewer.content.data} width={0.5} height={0.4} />
+            )}
+            {viewer.content.type === 'video' && viewer.content.data instanceof HTMLVideoElement && (
+              <VideoViewer video={viewer.content.data} width={0.6} height={0.45} />
+            )}
+          </group>
+        ))}
       </DragContext.Provider>
     </>
   );
@@ -492,13 +513,15 @@ const App = () => {
       >
         <Suspense fallback={null}>
           <CanvasErrorHandler />
-          {desktopMode ? (
-            <DesktopScene />
-          ) : (
-            <XR>
-              <ARScene />
-            </XR>
-          )}
+          <ViewerProvider>
+            {desktopMode ? (
+              <DesktopScene />
+            ) : (
+              <XR>
+                <ARScene />
+              </XR>
+            )}
+          </ViewerProvider>
         </Suspense>
       </Canvas>
       

@@ -5,9 +5,9 @@ import { Html } from '@react-three/drei';
 import * as THREE from 'three';
 import type { FileData } from '../types';
 import { FileObjectVisuals } from './FileObjectVisuals';
-import { ImageViewer, TextViewer, AudioViewer, VideoViewer } from './viewers';
 import { useFileContent } from '../hooks';
 import { DragContext } from '../core/DragContext';
+import { useViewerContext } from '../core';
 
 interface DesktopFileObjectProps {
   file: FileData;
@@ -61,22 +61,18 @@ export const DesktopFileObject: React.FC<DesktopFileObjectProps> = ({ file, posi
   const [hovered, setHover] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [isSelected, setIsSelected] = useState(false);
-  const [isOpen, setIsOpen] = useState(false);
   const lastClickTime = useRef(0);
   const meshRef = useRef<THREE.Group>(null);
   const { raycaster, camera, gl, pointer } = useThree();
+  const [fileWorldPos, setFileWorldPos] = useState<THREE.Vector3>(new THREE.Vector3(...position));
+
+  // Viewer context for managing open viewers
+  const viewerContext = useViewerContext();
+  const isOpen = viewerContext.openViewers.has(file.id);
 
   // File content loading
   const { content, isLoading, error, load, unload } = useFileContent(file);
 
-  // Debug: Check if visual is at correct position
-  useEffect(() => {
-    if (ref.current && physicsReady) {
-      const pos = new THREE.Vector3();
-      ref.current.getWorldPosition(pos);
-      console.log(`👁️ ${file.name} visual at [${pos.x.toFixed(2)}, ${pos.y.toFixed(2)}, ${pos.z.toFixed(2)}]`);
-    }
-  }, [ref, physicsReady, file.name]);
   const dragContext = React.useContext(DragContext);
   const dragPlane = useRef<THREE.Plane>(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0));
   const dragOffset = useRef<THREE.Vector3>(new THREE.Vector3());
@@ -156,26 +152,23 @@ export const DesktopFileObject: React.FC<DesktopFileObjectProps> = ({ file, posi
       const timeSinceLastClick = now - lastClickTime.current;
       lastClickTime.current = now;
 
-      console.log(`🖱️ Click on ${file.name}, timeSince: ${timeSinceLastClick}ms, isOpen: ${isOpen}`);
-
       if (timeSinceLastClick < 300) {
         // Double-click: Open or close file
-        console.log(`🖱️ DOUBLE-CLICK DETECTED on ${file.name}`);
 
         // 3D model files don't need viewers (they're already 3D objects)
         if (file.type === 'model') {
-          console.log(`📦 ${file.name} is a 3D model - no viewer needed`);
           return; // Don't open viewers for models
         }
 
         if (isOpen) {
           // Close file
-          setIsOpen(false);
+          viewerContext.closeViewer(file.id);
           unload();
         } else {
-          // Open file
-          setIsOpen(true);
+          // Open file - load content first
           load();
+          // Wait for content to load, then open viewer
+          // Note: content will be passed via useEffect below
         }
         return; // Don't start dragging on double-click
       }
@@ -359,48 +352,45 @@ export const DesktopFileObject: React.FC<DesktopFileObjectProps> = ({ file, posi
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isSelected, api, position, gl.domElement, physicsReady]);
 
+  // Open viewer when content is loaded
+  useEffect(() => {
+    if (content && !isLoading && !error && !isOpen && ref.current) {
+      const currentPos = new THREE.Vector3();
+      ref.current.getWorldPosition(currentPos);
+      const viewerPos: [number, number, number] = [
+        currentPos.x,
+        currentPos.y + 0.6,
+        currentPos.z + 0.4
+      ];
+      viewerContext.openViewer(file.id, file, content, viewerPos);
+    }
+  }, [content, isLoading, error, isOpen, file, viewerContext]);
+
   return (
-    <group
-      ref={ref}
-      onPointerOver={handlePointerOver}
-      onPointerOut={handlePointerOut}
-      onPointerDown={handlePointerDown}
-      onPointerUp={handlePointerUp}
-      onPointerMove={handlePointerMove}
-    >
-      {/* Wireframe highlight when hovered or selected */}
-      {(hovered || isSelected) && (
-        <mesh>
-          <boxGeometry args={[file.scale[0] + 0.05, file.scale[1] + 0.05, file.scale[2] + 0.05]} />
-          <meshBasicMaterial
-            color={isSelected ? '#ffff00' : 'white'}
-            wireframe
-            opacity={isSelected ? 0.8 : 0.5}
-            transparent
-          />
-        </mesh>
-      )}
+    <>
+      <group
+        ref={ref}
+        onPointerOver={handlePointerOver}
+        onPointerOut={handlePointerOut}
+        onPointerDown={handlePointerDown}
+        onPointerUp={handlePointerUp}
+        onPointerMove={handlePointerMove}
+      >
+        {/* Wireframe highlight when hovered or selected */}
+        {(hovered || isSelected) && (
+          <mesh>
+            <boxGeometry args={[file.scale[0] + 0.05, file.scale[1] + 0.05, file.scale[2] + 0.05]} />
+            <meshBasicMaterial
+              color={isSelected ? '#ffff00' : 'white'}
+              wireframe
+              opacity={isSelected ? 0.8 : 0.5}
+              transparent
+            />
+          </mesh>
+        )}
 
-      {/* File icon - always visible */}
-      <FileObjectVisuals file={file} meshRef={meshRef} />
-
-      {/* Content viewer - separate object positioned above and in front of file */}
-      {isOpen && content && (
-        <group position={[0, 0.6, 0.4]} rotation={[-Math.PI / 4, 0, 0]}>
-          {content.type === 'image' && content.data instanceof THREE.Texture && (
-            <ImageViewer texture={content.data} width={0.6} height={0.6} />
-          )}
-          {content.type === 'text' && typeof content.data === 'string' && (
-            <TextViewer text={content.data} width={0.6} height={0.7} />
-          )}
-          {content.type === 'audio' && content.data instanceof HTMLAudioElement && (
-            <AudioViewer audio={content.data} width={0.5} height={0.4} />
-          )}
-          {content.type === 'video' && content.data instanceof HTMLVideoElement && (
-            <VideoViewer video={content.data} width={0.6} height={0.45} />
-          )}
-        </group>
-      )}
+        {/* File icon - always visible */}
+        <FileObjectVisuals file={file} meshRef={meshRef} />
 
       {/* Loading indicator */}
       {isLoading && (
@@ -483,5 +473,6 @@ export const DesktopFileObject: React.FC<DesktopFileObjectProps> = ({ file, posi
         </div>
       </Html>
     </group>
+    </>
   );
 };
